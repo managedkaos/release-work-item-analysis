@@ -63,6 +63,7 @@ args = parser.parse_args()
 
 # Get all releases (versions) for the JIRA_PROJECT_ID project
 print(f"\n=== All Available Releases (Versions) in {JIRA_PROJECT_ID} Project ===")
+
 try:
     versions = jira.get_project_versions(JIRA_PROJECT_ID)
 
@@ -93,213 +94,162 @@ print("\n=== Work Items for Each Release ===")
 # Initialize data collection for CSV report
 summary_data = []
 
-try:
-    versions = jira.get_project_versions(JIRA_PROJECT_ID)
+# Apply the same filtering logic for work items
+if args.include_unreleased:
+    filtered_versions = versions
+else:
+    filtered_versions = [v for v in versions if v.get("released", False)]
 
-    # Apply the same filtering logic for work items
-    if args.include_unreleased:
-        filtered_versions = versions
+for version in filtered_versions:
+    version_id = version["id"]
+    version_name = version["name"]
+    is_released = version.get("released", False)
+    status = "Released" if is_released else "Unreleased"
+
+    # Extract version dates
+    start_date_str = version.get("startDate")
+    release_date_str = version.get("releaseDate")
+
+    # Determine the later of the two dates
+    version_final_date = None
+    if start_date_str and release_date_str:
+        try:
+            start_date = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
+            release_date = datetime.fromisoformat(
+                release_date_str.replace("Z", "+00:00")
+            )
+            version_final_date = max(start_date, release_date)
+        except Exception as e:
+            if args.verbose:
+                print(
+                    f"\tWarning: Could not parse version dates for {version_name}: {e}"
+                )
+    elif start_date_str:
+        try:
+            version_final_date = datetime.fromisoformat(
+                start_date_str.replace("Z", "+00:00")
+            )
+        except Exception as e:
+            if args.verbose:
+                print(f"\tWarning: Could not parse start date for {version_name}: {e}")
+    elif release_date_str:
+        try:
+            version_final_date = datetime.fromisoformat(
+                release_date_str.replace("Z", "+00:00")
+            )
+        except Exception as e:
+            if args.verbose:
+                print(
+                    f"\tWarning: Could not parse release date for {version_name}: {e}"
+                )
+
+    print(f"\n--- {version_name} (ID: {version_id})", end=" ")
+
+    if is_released:
+        print()
     else:
-        filtered_versions = [v for v in versions if v.get("released", False)]
+        print(status)
 
-    for version in filtered_versions:
-        version_id = version["id"]
-        version_name = version["name"]
-        is_released = version.get("released", False)
-        status = "Released" if is_released else "Unreleased"
+    # Show version date information in verbose mode
+    if args.verbose and version_final_date:
+        print(f"Version Date: {version_final_date.strftime('%Y-%m-%d')}")
+    elif args.verbose:
+        print("Version Date: Not available")
 
-        # Extract version dates
-        start_date_str = version.get("startDate")
-        release_date_str = version.get("releaseDate")
+    # JQL query to get all issues with this fix version
+    jql_request = f"project = {JIRA_PROJECT_ID} AND fixVersion = {version_id} ORDER BY created DESC"
+    issues = jira.jql(
+        jql_request,
+        fields=[
+            "key",
+            "summary",
+            "issuetype",
+            "status",
+            "assignee",
+            "created",
+            "resolutiondate",
+        ],
+    )
 
-        # Determine the later of the two dates
-        version_final_date = None
-        if start_date_str and release_date_str:
-            try:
-                start_date = datetime.fromisoformat(
-                    start_date_str.replace("Z", "+00:00")
-                )
-                release_date = datetime.fromisoformat(
-                    release_date_str.replace("Z", "+00:00")
-                )
-                version_final_date = max(start_date, release_date)
-            except Exception as e:
-                if args.verbose:
-                    print(
-                        f"\tWarning: Could not parse version dates for {version_name}: {e}"
+    if issues["issues"]:
+        # Track lead times for analysis
+        lead_times = []
+
+        for issue in issues["issues"]:
+            assignee = issue["fields"].get("assignee")
+            assignee_name = assignee["displayName"] if assignee else "Unassigned"
+            issue_type = issue["fields"]["issuetype"]["name"]
+            status_name = issue["fields"]["status"]["name"]
+
+            # Get created and resolved dates
+            created_date_str = issue["fields"].get("created")
+            resolved_date_str = issue["fields"].get("resolutiondate")
+
+            # Parse dates and calculate lead time
+            lead_time_days = None
+            if created_date_str and resolved_date_str:
+                try:
+                    created_date = datetime.fromisoformat(
+                        created_date_str.replace("Z", "+00:00")
                     )
-        elif start_date_str:
-            try:
-                version_final_date = datetime.fromisoformat(
-                    start_date_str.replace("Z", "+00:00")
-                )
-            except Exception as e:
-                if args.verbose:
-                    print(
-                        f"\tWarning: Could not parse start date for {version_name}: {e}"
+                    resolved_date = datetime.fromisoformat(
+                        resolved_date_str.replace("Z", "+00:00")
                     )
-        elif release_date_str:
-            try:
-                version_final_date = datetime.fromisoformat(
-                    release_date_str.replace("Z", "+00:00")
-                )
-            except Exception as e:
-                if args.verbose:
-                    print(
-                        f"\tWarning: Could not parse release date for {version_name}: {e}"
-                    )
-
-        print(f"\n--- {version_name} (ID: {version_id})", end=" ")
-
-        if is_released:
-            print()
-        else:
-            print(status)
-
-        # Show version date information in verbose mode
-        if args.verbose and version_final_date:
-            print(f"Version Date: {version_final_date.strftime('%Y-%m-%d')}")
-        elif args.verbose:
-            print("Version Date: Not available")
-
-        # JQL query to get all issues with this fix version
-        jql_request = f"project = {JIRA_PROJECT_ID} AND fixVersion = {version_id} ORDER BY created DESC"
-        issues = jira.jql(
-            jql_request,
-            fields=[
-                "key",
-                "summary",
-                "issuetype",
-                "status",
-                "assignee",
-                "created",
-                "resolutiondate",
-            ],
-        )
-
-        if issues["issues"]:
-            # Track lead times for analysis
-            lead_times = []
-
-            for issue in issues["issues"]:
-                assignee = issue["fields"].get("assignee")
-                assignee_name = assignee["displayName"] if assignee else "Unassigned"
-                issue_type = issue["fields"]["issuetype"]["name"]
-                status_name = issue["fields"]["status"]["name"]
-
-                # Get created and resolved dates
-                created_date_str = issue["fields"].get("created")
-                resolved_date_str = issue["fields"].get("resolutiondate")
-
-                # Parse dates and calculate lead time
-                lead_time_days = None
-                if created_date_str and resolved_date_str:
-                    try:
-                        created_date = datetime.fromisoformat(
-                            created_date_str.replace("Z", "+00:00")
-                        )
-                        resolved_date = datetime.fromisoformat(
-                            resolved_date_str.replace("Z", "+00:00")
-                        )
-                        lead_time_days = (resolved_date - created_date).days
-                        lead_times.append(lead_time_days)
-                    except Exception as e:
-                        if args.verbose:
-                            print(
-                                f"\tWarning: Could not parse dates for {issue['key']}: {e}"
-                            )
-                elif created_date_str and not resolved_date_str:
-                    # Work item is not yet resolved
-                    try:
-                        created_date = datetime.fromisoformat(
-                            created_date_str.replace("Z", "+00:00")
-                        )
-                        days_since_created = (
-                            datetime.now(created_date.tzinfo) - created_date
-                        ).days
-                        lead_time_days = (
-                            f"Open for {days_since_created} days (not resolved)"
-                        )
-                    except Exception as e:
-                        if args.verbose:
-                            print(
-                                f"\tWarning: Could not parse created date for {issue['key']}: {e}"
-                            )
-
-                # Only show individual work item details if verbose mode is enabled
-                if args.verbose:
-                    print(f"\n- {issue['key']}: {issue['fields']['summary']}")
-                    print(
-                        f"\tType: {issue_type}, Status: {status_name}, Assignee: {assignee_name}"
-                    )
-
-                    # Display lead time information
-                    if lead_time_days is not None:
-                        if isinstance(lead_time_days, int):
-                            print(f"\tLead Time: {lead_time_days} days")
-                        else:
-                            print(f"\tLead Time: {lead_time_days}")
-                    else:
+                    lead_time_days = (resolved_date - created_date).days
+                    lead_times.append(lead_time_days)
+                except Exception as e:
+                    if args.verbose:
                         print(
-                            "\tLead Time: Unable to calculate (missing date information)"
+                            f"\tWarning: Could not parse dates for {issue['key']}: {e}"
+                        )
+            elif created_date_str and not resolved_date_str:
+                # Work item is not yet resolved
+                try:
+                    created_date = datetime.fromisoformat(
+                        created_date_str.replace("Z", "+00:00")
+                    )
+                    days_since_created = (
+                        datetime.now(created_date.tzinfo) - created_date
+                    ).days
+                    lead_time_days = (
+                        f"Open for {days_since_created} days (not resolved)"
+                    )
+                except Exception as e:
+                    if args.verbose:
+                        print(
+                            f"\tWarning: Could not parse created date for {issue['key']}: {e}"
                         )
 
-            print(f"\nWork items found   : {len(issues['issues'])}")
-
-            # Always display summary statistics for this release
-            if lead_times:
-                print(f"Work items resolved: {len(lead_times)}")
-                avg_lead_time = sum(lead_times) / len(lead_times)
-                min_lead_time = min(lead_times)
-                max_lead_time = max(lead_times)
-                print(f"\nLead Time Summary for {version_name}:")
-                print(f"\tAverage: {avg_lead_time:.1f} days")
-                print(f"\tMinimum: {min_lead_time} days")
-                print(f"\tMaximum: {max_lead_time} days")
-
-                # Store summary data for CSV report
-                summary_data.append(
-                    {
-                        "release_name": version_name,
-                        "release_id": version_id,
-                        "status": status,
-                        "version_final_date": (
-                            version_final_date.strftime("%Y-%m-%d")
-                            if version_final_date
-                            else "N/A"
-                        ),
-                        "work_items_found": len(issues["issues"]),
-                        "work_items_resolved": len(lead_times),
-                        "average_lead_time_days": round(avg_lead_time, 1),
-                        "min_lead_time_days": min_lead_time,
-                        "max_lead_time_days": max_lead_time,
-                    }
+            # Only show individual work item details if verbose mode is enabled
+            if args.verbose:
+                print(f"\n- {issue['key']}: {issue['fields']['summary']}")
+                print(
+                    f"\tType: {issue_type}, Status: {status_name}, Assignee: {assignee_name}"
                 )
-            else:
-                print(f"\tNo resolved work items found for {version_name}")
 
-                # Store summary data for releases with no resolved items
-                summary_data.append(
-                    {
-                        "release_name": version_name,
-                        "release_id": version_id,
-                        "status": status,
-                        "version_final_date": (
-                            version_final_date.strftime("%Y-%m-%d")
-                            if version_final_date
-                            else "N/A"
-                        ),
-                        "work_items_found": len(issues["issues"]),
-                        "work_items_resolved": 0,
-                        "average_lead_time_days": "N/A",
-                        "min_lead_time_days": "N/A",
-                        "max_lead_time_days": "N/A",
-                    }
-                )
-        else:
-            print("\tNo work items found for this release")
+                # Display lead time information
+                if lead_time_days is not None:
+                    if isinstance(lead_time_days, int):
+                        print(f"\tLead Time: {lead_time_days} days")
+                    else:
+                        print(f"\tLead Time: {lead_time_days}")
+                else:
+                    print("\tLead Time: Unable to calculate (missing date information)")
 
-            # Store summary data for releases with no work items
+        print(f"\nWork items found   : {len(issues['issues'])}")
+
+        # Always display summary statistics for this release
+        if lead_times:
+            print(f"Work items resolved: {len(lead_times)}")
+            avg_lead_time = sum(lead_times) / len(lead_times)
+            min_lead_time = min(lead_times)
+            max_lead_time = max(lead_times)
+            print(f"\nLead Time Summary for {version_name}:")
+            print(f"\tAverage: {avg_lead_time:.1f} days")
+            print(f"\tMinimum: {min_lead_time} days")
+            print(f"\tMaximum: {max_lead_time} days")
+
+            # Store summary data for CSV report
             summary_data.append(
                 {
                     "release_name": version_name,
@@ -310,16 +260,55 @@ try:
                         if version_final_date
                         else "N/A"
                     ),
-                    "work_items_found": 0,
+                    "work_items_found": len(issues["issues"]),
+                    "work_items_resolved": len(lead_times),
+                    "average_lead_time_days": round(avg_lead_time, 1),
+                    "min_lead_time_days": min_lead_time,
+                    "max_lead_time_days": max_lead_time,
+                }
+            )
+        else:
+            print(f"\tNo resolved work items found for {version_name}")
+
+            # Store summary data for releases with no resolved items
+            summary_data.append(
+                {
+                    "release_name": version_name,
+                    "release_id": version_id,
+                    "status": status,
+                    "version_final_date": (
+                        version_final_date.strftime("%Y-%m-%d")
+                        if version_final_date
+                        else "N/A"
+                    ),
+                    "work_items_found": len(issues["issues"]),
                     "work_items_resolved": 0,
                     "average_lead_time_days": "N/A",
                     "min_lead_time_days": "N/A",
                     "max_lead_time_days": "N/A",
                 }
             )
+    else:
+        print("\tNo work items found for this release")
 
-except Exception as e:
-    print(f"Error getting work items for releases: {e}")
+        # Store summary data for releases with no work items
+        summary_data.append(
+            {
+                "release_name": version_name,
+                "release_id": version_id,
+                "status": status,
+                "version_final_date": (
+                    version_final_date.strftime("%Y-%m-%d")
+                    if version_final_date
+                    else "N/A"
+                ),
+                "work_items_found": 0,
+                "work_items_resolved": 0,
+                "average_lead_time_days": "N/A",
+                "min_lead_time_days": "N/A",
+                "max_lead_time_days": "N/A",
+            }
+        )
 
 # Write CSV report
 if summary_data:
