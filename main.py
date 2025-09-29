@@ -106,41 +106,19 @@ for version in filtered_versions:
     is_released = version.get("released", False)
     status = "Released" if is_released else "Unreleased"
 
-    # Extract version dates
-    start_date_str = version.get("startDate")
+    # Extract version date - use release date if present, otherwise start date
     release_date_str = version.get("releaseDate")
+    start_date_str = version.get("startDate")
+    version_date = None
+    date_str = release_date_str or start_date_str
 
-    # Determine the later of the two dates
-    version_final_date = None
-    if start_date_str and release_date_str:
+    if date_str:
         try:
-            start_date = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
-            release_date = datetime.fromisoformat(
-                release_date_str.replace("Z", "+00:00")
-            )
-            version_final_date = max(start_date, release_date)
+            version_date = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
         except Exception as e:
             if args.verbose:
                 print(
-                    f"\tWarning: Could not parse version dates for {version_name}: {e}"
-                )
-    elif start_date_str:
-        try:
-            version_final_date = datetime.fromisoformat(
-                start_date_str.replace("Z", "+00:00")
-            )
-        except Exception as e:
-            if args.verbose:
-                print(f"\tWarning: Could not parse start date for {version_name}: {e}")
-    elif release_date_str:
-        try:
-            version_final_date = datetime.fromisoformat(
-                release_date_str.replace("Z", "+00:00")
-            )
-        except Exception as e:
-            if args.verbose:
-                print(
-                    f"\tWarning: Could not parse release date for {version_name}: {e}"
+                    f"\tWarning: Could not parse version date for {version_name}: {e}"
                 )
 
     print(f"\n--- {version_name} (ID: {version_id})", end=" ")
@@ -151,8 +129,8 @@ for version in filtered_versions:
         print(status)
 
     # Show version date information in verbose mode
-    if args.verbose and version_final_date:
-        print(f"Version Date: {version_final_date.strftime('%Y-%m-%d')}")
+    if args.verbose and version_date:
+        print(f"Version Date: {version_date.strftime('%Y-%m-%d')}")
     elif args.verbose:
         print("Version Date: Not available")
 
@@ -255,10 +233,8 @@ for version in filtered_versions:
                     "release_name": version_name,
                     "release_id": version_id,
                     "status": status,
-                    "version_final_date": (
-                        version_final_date.strftime("%Y-%m-%d")
-                        if version_final_date
-                        else "N/A"
+                    "version_date": (
+                        version_date.strftime("%Y-%m-%d") if version_date else "N/A"
                     ),
                     "work_items_found": len(issues["issues"]),
                     "work_items_resolved": len(lead_times),
@@ -276,10 +252,8 @@ for version in filtered_versions:
                     "release_name": version_name,
                     "release_id": version_id,
                     "status": status,
-                    "version_final_date": (
-                        version_final_date.strftime("%Y-%m-%d")
-                        if version_final_date
-                        else "N/A"
+                    "version_date": (
+                        version_date.strftime("%Y-%m-%d") if version_date else "N/A"
                     ),
                     "work_items_found": len(issues["issues"]),
                     "work_items_resolved": 0,
@@ -297,10 +271,8 @@ for version in filtered_versions:
                 "release_name": version_name,
                 "release_id": version_id,
                 "status": status,
-                "version_final_date": (
-                    version_final_date.strftime("%Y-%m-%d")
-                    if version_final_date
-                    else "N/A"
+                "version_date": (
+                    version_date.strftime("%Y-%m-%d") if version_date else "N/A"
                 ),
                 "work_items_found": 0,
                 "work_items_resolved": 0,
@@ -319,7 +291,7 @@ if summary_data:
                 "release_name",
                 "release_id",
                 "status",
-                "version_final_date",
+                "version_date",
                 "work_items_found",
                 "work_items_resolved",
                 "average_lead_time_days",

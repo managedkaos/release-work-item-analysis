@@ -126,7 +126,7 @@ The script generates a CSV file with the following columns:
 | `release_name` | Name of the release/version |
 | `release_id` | Jira internal ID of the release |
 | `status` | Released or Unreleased |
-| `version_final_date` | Later of start date or release date (YYYY-MM-DD format) |
+| `version_date` | Release date if available, otherwise start date (YYYY-MM-DD format) |
 | `work_items_found` | Total work items in this release |
 | `work_items_resolved` | Number of resolved work items |
 | `average_lead_time_days` | Average lead time in days |
