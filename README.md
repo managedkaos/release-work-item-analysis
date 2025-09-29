@@ -6,7 +6,7 @@ The tool retrieves work items associated with each release in the project, calcu
 
 ## Overview
 
-This tool connects to Jira via API to analyze work items (issues) across different releases/versions in the SHFT project. It provides insights into:
+This tool connects to Jira via API to analyze work items (issues) across different releases/versions in a Jira project. It provides insights into:
 
 - Work items per release
 - Lead time analysis (creation to resolution)
@@ -21,6 +21,7 @@ Before running the tool, you need:
    - `JIRA_URL`: Your Jira instance URL (e.g., `https://yourcompany.atlassian.net`)
    - `JIRA_EMAIL`: Your Jira account email
    - `JIRA_API_TOKEN`: Your Jira API token
+   - `JIRA_PROJECT_ID`: The ID of the project being analyzed
 
 ## Usage
 
@@ -31,6 +32,7 @@ docker run --rm \
   --env JIRA_API_TOKEN \
   --env JIRA_EMAIL \
   --env JIRA_URL \
+  --env JIRA_PROJECT_ID \
   --mount $(PWD):/data \
   ghcr.io/managedkaos/release-work-item-analysis:main
 ```
@@ -55,6 +57,7 @@ docker run --rm \
   --env JIRA_API_TOKEN \
   --env JIRA_EMAIL \
   --env JIRA_URL \
+  --env JIRA_PROJECT_ID \
   --mount $(PWD):/data \
   ghcr.io/managedkaos/release-work-item-analysis:main
 
@@ -63,6 +66,7 @@ docker run --rm \
   --env JIRA_API_TOKEN \
   --env JIRA_EMAIL \
   --env JIRA_URL \
+  --env JIRA_PROJECT_ID \
   --mount $(PWD):/data \
   ghcr.io/managedkaos/release-work-item-analysis:main \
   --include-unreleased
@@ -72,6 +76,7 @@ docker run --rm \
   --env JIRA_API_TOKEN \
   --env JIRA_EMAIL \
   --env JIRA_URL \
+  --env JIRA_PROJECT_ID \
   --mount $(PWD):/data \
   ghcr.io/managedkaos/release-work-item-analysis:main \
   --verbose
@@ -81,6 +86,7 @@ docker run --rm \
   --env JIRA_API_TOKEN \
   --env JIRA_EMAIL \
   --env JIRA_URL \
+  --env JIRA_PROJECT_ID \
   --mount $(PWD):/data \
   ghcr.io/managedkaos/release-work-item-analysis:main \
   --csv my_analysis.csv
@@ -90,6 +96,7 @@ docker run --rm \
   --env JIRA_API_TOKEN \
   --env JIRA_EMAIL \
   --env JIRA_URL \
+  --env JIRA_PROJECT_ID \
   --mount $(PWD):/data \
   ghcr.io/managedkaos/release-work-item-analysis:main \
   --include-unreleased --verbose --csv detailed_report.csv
@@ -119,6 +126,7 @@ The script generates a CSV file with the following columns:
 | `release_name` | Name of the release/version |
 | `release_id` | Jira internal ID of the release |
 | `status` | Released or Unreleased |
+| `version_final_date` | Later of start date or release date (YYYY-MM-DD format) |
 | `work_items_found` | Total work items in this release |
 | `work_items_resolved` | Number of resolved work items |
 | `average_lead_time_days` | Average lead time in days |
@@ -169,8 +177,9 @@ The script includes comprehensive error handling:
 ### Common Issues
 
 1. **"Missing required environment variables"**
-   - Ensure all three environment variables (`JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`) are set in your shell
+   - Ensure all four environment variables (`JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_ID`) are set in your shell
    - Verify the API token is valid and has appropriate permissions
+   - Check that `JIRA_PROJECT_ID` matches the project key in your Jira instance (e.g., "SHFT", "PROJ", etc.)
 
 2. **"Failed to connect to Jira"**
    - Check that `JIRA_URL` is correct and accessible
